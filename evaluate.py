@@ -1,22 +1,14 @@
-"""
-Run a Q-score instance on one of the six solver types.
-"""
+"""Run a Q-score instance on one of the six solver types."""
+
 import argparse
+import multiprocessing as mp
 import time
-from typing import Optional, Tuple
+from typing import Callable, Optional
 
 import networkx as nx
 import numpy as np
 from networkx import Graph
 from qiskit_optimization.applications import Clique, Maxcut
-
-from run.run_dwave_qpu import run_dwave_qpu
-from run.run_hybrid import run_hybrid
-from run.run_photonic_simulated import run_photonic_simulated
-from run.run_photonic_quandela import run_photonic_quandela
-from run.run_QAOA import run_QAOA
-from run.run_tabu import run_tabu
-from run.run_SA import run_SA
 from utils.max_clique import calculate_beta_max_clique, create_qubo_max_clique
 from utils.max_cut import calculate_beta_max_cut, create_qubo_max_cut
 
@@ -60,13 +52,15 @@ def parse_args() -> argparse.Namespace:
         default=None,
         required=False,
     )
-    parser.add_argument(
-        "-n",
-        "--num_reads",
-        help="Number of reads/samples in case of a QPU or Simulated Annealing solver",
-        type=int,
-        required=False,
-    ),
+    (
+        parser.add_argument(
+            "-n",
+            "--num_reads",
+            help="Number of reads/samples in case of a QPU or Simulated Annealing solver",
+            type=int,
+            required=False,
+        ),
+    )
     parser.add_argument(
         "-provider",
         "--provider",
@@ -102,9 +96,99 @@ def parse_args() -> argparse.Namespace:
         type=str,
         required=True,
     )
+    parser.add_argument(
+        "--min_timeout_size",
+        help=(
+            "Smallest problem size that enforces process-based timeouts for QAOA;"
+            " smaller sizes only check the timeout after execution."
+        ),
+        type=int,
+        required=False,
+    )
 
     args = parser.parse_args()
     return args
+
+
+def _process_wrapper(
+    queue: mp.Queue,
+    func: Callable,
+    args: tuple,
+    kwargs: dict,
+):
+    """Execute ``func`` and push (success, payload) to a queue."""
+
+    try:
+        result = func(*args, **kwargs)
+        queue.put((True, result))
+    except Exception as exc:  # pragma: no cover - propagated to parent
+        queue.put((False, exc))
+
+
+def run_with_timeout(
+    func: Callable,
+    timeout: Optional[int],
+    *args,
+    **kwargs,
+):
+    """Execute ``func`` enforcing a soft timeout.
+
+    Returns a tuple ``(result, timed_out)`` where ``timed_out`` indicates whether
+    the timeout was hit. When ``timeout`` is ``None`` or non-positive, the
+    callable executes directly.
+    """
+
+    if timeout is None or timeout <= 0:
+        return func(*args, **kwargs), False
+
+    ctx = mp.get_context("spawn")
+    queue: mp.Queue = ctx.Queue()
+    process = ctx.Process(
+        target=_process_wrapper,
+        args=(queue, func, args, kwargs),
+        daemon=True,
+    )
+    process.start()
+    process.join(timeout)
+
+    if process.is_alive():
+        process.terminate()
+        process.join()
+        queue.close()
+        queue.join_thread()
+        return np.nan, True
+
+    if queue.empty():
+        queue.close()
+        queue.join_thread()
+        return np.nan, True
+
+    success, payload = queue.get()
+    queue.close()
+    queue.join_thread()
+    if success:
+        return payload, False
+    raise payload
+
+
+def sample_non_empty_erdos_renyi_graph(
+    size: int, probability: float, seed: Optional[int]
+):
+    """Generate an Erdős–Rényi graph with given edge probability that has edges."""
+
+    max_attempts = 100
+    attempt_seed = seed
+
+    for _ in range(max_attempts):
+        graph = nx.erdos_renyi_graph(size, probability, seed=attempt_seed)
+        if graph.number_of_edges() > 0:
+            return graph
+        if attempt_seed is None:
+            attempt_seed = np.random.randint(0, 1000000)
+        else:
+            attempt_seed += 1
+
+    raise ValueError("Failed to sample a graph with at least one edge.")
 
 
 def main(
@@ -116,7 +200,8 @@ def main(
     num_reads: Optional[int] = None,
     provider: Optional[str] = None,
     backend: Optional[str] = None,
-) -> Tuple[float, float, float, Graph]:
+    min_timeout_size: Optional[int] = None,
+) -> tuple[float, float, float, Graph]:
     """
     Main routine to evaluate a Q-score instance.
 
@@ -151,8 +236,10 @@ def main(
 
     if seed is None:
         seed = np.random.randint(100000)
-    G = nx.erdos_renyi_graph(size, 1 / 2, seed=seed)
+    G = sample_non_empty_erdos_renyi_graph(size, 1 / 2, seed)
     if solver == "QAOA":
+        from run.run_QAOA import run_QAOA
+
         if problem_type == "max-cut":
             max_cut = Maxcut(G)
             qp = max_cut.to_quadratic_program()
@@ -160,10 +247,38 @@ def main(
             max_clique = Clique(G)
             qp = max_clique.to_quadratic_program()
 
+        enforce_timeout = (
+            timeout is not None
+            and timeout > 0
+            and (min_timeout_size is None or size >= min_timeout_size)
+        )
         start_time = time.time()
-        objective_result = run_QAOA(qp, provider, backend)
+        if enforce_timeout:
+            objective_result, _timed_out = run_with_timeout(
+                run_QAOA,
+                timeout,
+                qp,
+                provider,
+                backend,
+            )
+        else:
+            objective_result = run_QAOA(
+                qp,
+                provider,
+                backend,
+            )
         end_time = time.time()
+        if (
+            not enforce_timeout
+            and timeout is not None
+            and timeout > 0
+            and (end_time - start_time) > timeout
+        ):
+            objective_result = float("nan")
     elif solver in ["Photonic_Simulation", "Photonic_quandela"]:
+        from run.run_photonic_quandela import run_photonic_quandela
+        from run.run_photonic_simulated import run_photonic_simulated
+
         if problem_type != "max-clique":
             raise ValueError(
                 "Photonic solvers can only be used for Max-Clique problems."
@@ -190,18 +305,26 @@ def main(
 
         # Solve problem instance
         if solver == "Advantage_system4.1":
+            from run.run_dwave_qpu import run_dwave_qpu
+
             start_time = time.time()
             objective_result = run_dwave_qpu(Q, size, solver, num_reads, timeout)
             end_time = time.time()
         elif solver == "hybrid":
+            from run.run_hybrid import run_hybrid
+
             start_time = time.time()
             objective_result = run_hybrid(Q, size, timeout)
             end_time = time.time()
         elif solver == "Simulated_Annealing":
+            from run.run_SA import run_SA
+
             start_time = time.time()
             objective_result = run_SA(Q, size, num_reads, timeout)
             end_time = time.time()
         elif solver == "tabu":
+            from run.run_tabu import run_tabu
+
             start_time = time.time()
             objective_result = run_tabu(Q, size, timeout)
             end_time = time.time()
@@ -209,7 +332,11 @@ def main(
             raise NotImplementedError(f"Provided Solver {solver} is not implemented")
 
     # Calculate beta
-    if problem_type == "max-cut":
+    if objective_result is None or (
+        isinstance(objective_result, float) and np.isnan(objective_result)
+    ):
+        beta = 0.0
+    elif problem_type == "max-cut":
         beta = calculate_beta_max_cut(size, objective_result)
     elif problem_type == "max-clique":
         beta = calculate_beta_max_clique(size, objective_result)
@@ -227,6 +354,7 @@ if __name__ == "__main__":
     solver = args.solver
     provider = args.provider
     backend = args.backend
+    min_timeout_size = args.min_timeout_size
 
     objective_result, beta, time_passed, G = main(
         problem_type=problem_type,
@@ -237,6 +365,7 @@ if __name__ == "__main__":
         num_reads=num_reads,
         provider=provider,
         backend=backend,
+        min_timeout_size=min_timeout_size,
     )
     print(
         f"Finished problem size: {size}, "

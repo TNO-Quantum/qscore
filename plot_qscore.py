@@ -1,9 +1,8 @@
-"""
-Plot beta vs N and time vs N Q-score graphs.
-"""
+"""Plot beta vs N and time vs N Q-score graphs for one or more datasets."""
 import argparse
 import json
 import os
+from itertools import cycle
 from typing import Optional
 
 import matplotlib.pyplot as plt
@@ -24,7 +23,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "-f",
         "--file",
-        help="Name of data file. (within /data folder)",
+        dest="files",
+        nargs="+",
+        help="One or more data files (within /data unless absolute path)",
         required=True,
     )
     parser.add_argument(
@@ -41,34 +42,74 @@ def parse_args() -> argparse.Namespace:
         help="Ignore time constraint",
         required=False,
     )
+    parser.add_argument(
+        "--show_minmax",
+        action="store_true",
+        help="Display min/max envelope shading",
+        required=False,
+    )
+    parser.add_argument(
+        "--minmax_lines",
+        action="store_true",
+        help="Overlay min/max envelope as dotted lines instead of filled shading",
+        required=False,
+    )
+    parser.add_argument(
+        "--show_stddev",
+        action="store_true",
+        help="Display ±1σ shading",
+        required=False,
+    )
+    parser.add_argument(
+        "--stddev_lines",
+        action="store_true",
+        help="Overlay ±1σ bounds as dotted lines",
+        required=False,
+    )
+    parser.add_argument(
+        "--log_time",
+        action="store_true",
+        help="Plot elapsed time on a logarithmic scale",
+        required=False,
+    )
     args = parser.parse_args()
     return args
 
 
-def plot_graph(
-    file: str, exact: Optional[bool] = False, time_constraint: Optional[bool] = False
-) -> None:
-    """
-    Plot Q-score graphs. Both the beta vs N and time vs N graphs are plotted.
+def _resolve_file_path(file_arg: str) -> str:
+    """Resolve user-provided file path to an existing location."""
 
-    Args:
-        file: Path to data file (within /data folder).
-        exact: Whether to include exact results in beta calculation.
-            Only suitable for small problem sizes.
-    """
-    # Load data from json file.
-    with open(file) as json_file:
-        data = json.load(json_file)
+    if os.path.exists(file_arg):
+        return file_arg
+    candidate = os.path.join("data", file_arg)
+    if os.path.exists(candidate):
+        return candidate
+    raise FileNotFoundError(f"Unable to locate data file: {file_arg}")
+
+
+def _prepare_dataset(
+    data: dict, exact: bool, time_constraint: bool
+) -> Optional[dict]:
+    """Compute beta/time statistics for a dataset."""
 
     problem_range = np.array(
-        [int(k) for k in data.keys() if k != "settings" and data[k]["result"] != []]
+        sorted(
+            int(k)
+            for k, v in data.items()
+            if k != "settings"
+            and isinstance(v, dict)
+            and v.get("result") not in (None, [])
+        )
     )
+    if problem_range.size == 0:
+        return None
+
     problem_type = data["settings"]["PROBLEM_TYPE"]
     solver = data["settings"]["SOLVER"]
 
-    # Do beta-calculations
     mins_beta, maxes_beta, means_beta, stds_beta = [], [], [], []
     mins_time, maxes_time, means_time, stds_time = [], [], [], []
+    plotted_sizes = []
 
     if exact:
         seed = data["settings"]["SEED"]
@@ -77,7 +118,10 @@ def plot_graph(
             results = np.array(data[str(size)]["result"])
             times = np.array(data[str(size)]["times"])
 
-            graphs = []  # Calculate graphs from seed
+            if len(results) == 0:
+                continue
+
+            graphs = []
             for _ in range(len(results)):
                 G = nx.erdos_renyi_graph(size, 1 / 2, seed=seed)
                 graphs.append(G)
@@ -85,7 +129,7 @@ def plot_graph(
 
             if "exact-result" in data[str(size)]:
                 exact_results = np.array(data[str(size)]["exact-result"])
-            else:  # Calculate exact result from graph
+            else:
                 exact_results = np.array(
                     [
                         one_exchange(G)[0]
@@ -102,19 +146,15 @@ def plot_graph(
                     if random_score == exact_result:
                         betas.append(1)
                     else:
-                        beta = (result - random_score) / (exact_result - random_score)
-                        betas.append(beta)
+                        betas.append((result - random_score) / (exact_result - random_score))
 
             elif problem_type == "max-clique":
                 for result, exact_result, G in zip(results, exact_results, graphs):
-                    random_score = np.average(
-                        [naive_clique_size(G) for _ in range(1000)]
-                    )
+                    random_score = np.average([naive_clique_size(G) for _ in range(1000)])
                     if random_score == exact_result:
                         betas.append(1)
                     else:
-                        beta = (result - random_score) / (exact_result - random_score)
-                        betas.append(beta)
+                        betas.append((result - random_score) / (exact_result - random_score))
 
             betas = np.array(betas)
             mins_beta.append(betas.min())
@@ -126,6 +166,7 @@ def plot_graph(
             maxes_time.append(times.max())
             means_time.append(times.mean())
             stds_time.append(times.std())
+            plotted_sizes.append(size)
 
     else:
         calculate_beta_function = (
@@ -140,11 +181,9 @@ def plot_graph(
             results = results[~np.isnan(results)]
 
             if len(results) == 0:
-                break
+                continue
 
-            betas = np.array(
-                [calculate_beta_function(size, result) for result in results]
-            )
+            betas = np.array([calculate_beta_function(size, result) for result in results])
             mins_beta.append(betas.min())
             maxes_beta.append(betas.max())
             means_beta.append(betas.mean())
@@ -154,6 +193,10 @@ def plot_graph(
             maxes_time.append(times.max())
             means_time.append(times.mean())
             stds_time.append(times.std())
+            plotted_sizes.append(size)
+
+    if not plotted_sizes:
+        return None
 
     mins_beta, maxes_beta, means_beta, stds_beta = (
         np.array(mins_beta),
@@ -167,72 +210,271 @@ def plot_graph(
         np.array(means_time),
         np.array(stds_time),
     )
+    problem_range = np.array(plotted_sizes)
 
     if time_constraint:
-        qscore = max(problem_range[np.where(means_beta > 0.2)])
+        feasible_mask = means_beta > 0.2
     else:
-        qscore = max(problem_range[np.where((means_beta > 0.2) & (means_time < 60))])
+        feasible_mask = (means_beta > 0.2) & (means_time < 60)
 
-    # Create plots:
-    problem_range = problem_range[: len(mins_beta)]
-    fig, axs = plt.subplots(1, 2, figsize=(12, 8))
-    fig.suptitle(f"Q-score {problem_type} = {qscore} for solver: {solver}")
+    feasible_sizes = problem_range[feasible_mask]
+    qscore = int(feasible_sizes.max()) if feasible_sizes.size else None
 
-    # Beta-plot
-    axs[0].errorbar(
-        x=problem_range,
-        y=means_beta,
-        yerr=[means_beta - mins_beta, maxes_beta - means_beta],
-        fmt=".k",
-        ecolor="blue",
-        lw=1,
-    )
+    return {
+        "problem_range": problem_range,
+        "mins_beta": mins_beta,
+        "maxes_beta": maxes_beta,
+        "means_beta": means_beta,
+        "stds_beta": stds_beta,
+        "mins_time": mins_time,
+        "maxes_time": maxes_time,
+        "means_time": means_time,
+        "stds_time": stds_time,
+        "problem_type": problem_type,
+        "solver": solver,
+        "qscore": qscore,
+    }
 
-    if exact:  # Cap stdv at beta=1
-        yerr = np.array(
-            [
-                stds_beta,
-                np.array([min(i, 1 - j) for i, j in zip(stds_beta, means_beta)]),
-            ]
+
+def plot_graphs(
+    files: list[str],
+    exact: Optional[bool] = False,
+    time_constraint: Optional[bool] = False,
+    show_minmax: bool = False,
+    minmax_lines: bool = False,
+    show_stddev: bool = True,
+    stddev_lines: bool = False,
+    log_time: bool = False,
+) -> None:
+    """
+    Plot Q-score graphs. Both the beta vs N and time vs N graphs are plotted.
+
+    Args:
+        files: Paths to data files.
+        exact: Whether to include exact results in beta calculation.
+            Only suitable for small problem sizes.
+    """
+    datasets = []
+    for file_arg in files:
+        try:
+            file_path = _resolve_file_path(file_arg)
+        except FileNotFoundError as exc:
+            print(exc)
+            continue
+
+        with open(file_path) as json_file:
+            data = json.load(json_file)
+
+        stats = _prepare_dataset(data, exact, time_constraint)
+        if stats is None:
+            print(f"No valid data points found in {file_arg}; skipping.")
+            continue
+
+        stats["file_path"] = file_path
+        stats["label"] = f"{stats['solver']} ({os.path.basename(file_path)})"
+        datasets.append(stats)
+
+    if not datasets:
+        print("No datasets available for plotting.")
+        return
+
+    problem_types = {dataset["problem_type"] for dataset in datasets}
+    if len(problem_types) != 1:
+        raise ValueError("All datasets must have the same PROBLEM_TYPE to be plotted together.")
+    problem_type = problem_types.pop()
+
+    all_sizes = sorted({size for dataset in datasets for size in dataset["problem_range"]})
+    x_min = max(min(all_sizes) - 1, 0)
+    x_max = max(all_sizes) + 1
+    time_ylim = min(90, max(np.max(dataset["maxes_time"]) for dataset in datasets) * 1.2)
+    min_time_observed = min(np.min(dataset["mins_time"]) for dataset in datasets)
+    if show_minmax:
+        beta_max_candidate = max(np.max(dataset["maxes_beta"]) for dataset in datasets)
+    else:
+        beta_max_candidate = max(
+            np.max(dataset["means_beta"] + dataset["stds_beta"]) for dataset in datasets
         )
-    else:
-        yerr = stds_beta
-    axs[0].errorbar(x=problem_range, y=means_beta, yerr=yerr, fmt="ok", lw=2)
+    beta_ylim_upper = max(0.5, min(1.5, beta_max_candidate * 1.1))
+
+    fig, axs = plt.subplots(1, 2, figsize=(12, 8))
+    fig.suptitle(f"Q-score {problem_type} comparison ({len(datasets)} configurations)")
+
+    color_cycle = cycle(plt.rcParams["axes.prop_cycle"].by_key().get("color", ["tab:blue"]))
+    for dataset in datasets:
+        color = next(color_cycle)
+        problem_range = dataset["problem_range"]
+        qscore_label = dataset["qscore"] if dataset["qscore"] is not None else "N/A"
+        beta_line_label = f"{dataset['label']} (Q={qscore_label})"
+
+        if show_minmax:
+            axs[0].fill_between(
+                problem_range,
+                dataset["mins_beta"],
+                dataset["maxes_beta"],
+                color=color,
+                alpha=0.1,
+            )
+        if minmax_lines:
+            axs[0].plot(
+                problem_range,
+                dataset["mins_beta"],
+                color=color,
+                linestyle=":",
+                linewidth=1,
+                alpha=0.8,
+            )
+            axs[0].plot(
+                problem_range,
+                dataset["maxes_beta"],
+                color=color,
+                linestyle=":",
+                linewidth=1,
+                alpha=0.8,
+            )
+
+        beta_lower_std = dataset["means_beta"] - dataset["stds_beta"]
+        beta_upper_std = dataset["means_beta"] + dataset["stds_beta"]
+        if exact:
+            beta_upper_std = np.minimum(beta_upper_std, 1.0)
+
+        if show_stddev:
+            axs[0].fill_between(
+                problem_range,
+                beta_lower_std,
+                beta_upper_std,
+                color=color,
+                alpha=0.2,
+            )
+        if stddev_lines:
+            axs[0].plot(
+                problem_range,
+                beta_lower_std,
+                color=color,
+                linestyle="--",
+                linewidth=1,
+                alpha=0.8,
+            )
+            axs[0].plot(
+                problem_range,
+                beta_upper_std,
+                color=color,
+                linestyle="--",
+                linewidth=1,
+                alpha=0.8,
+            )
+        axs[0].plot(
+            problem_range,
+            dataset["means_beta"],
+            color=color,
+            marker="o",
+            linewidth=2,
+            label=beta_line_label,
+        )
+
+        if show_minmax:
+            axs[1].fill_between(
+                problem_range,
+                dataset["mins_time"],
+                dataset["maxes_time"],
+                color=color,
+                alpha=0.1,
+            )
+        if minmax_lines:
+            axs[1].plot(
+                problem_range,
+                dataset["mins_time"],
+                color=color,
+                linestyle=":",
+                linewidth=1,
+                alpha=0.8,
+            )
+            axs[1].plot(
+                problem_range,
+                dataset["maxes_time"],
+                color=color,
+                linestyle=":",
+                linewidth=1,
+                alpha=0.8,
+            )
+        time_lower_std = np.maximum(dataset["means_time"] - dataset["stds_time"], 0)
+        time_upper_std = dataset["means_time"] + dataset["stds_time"]
+        if show_stddev:
+            axs[1].fill_between(
+                problem_range,
+                time_lower_std,
+                time_upper_std,
+                color=color,
+                alpha=0.2,
+            )
+        if stddev_lines:
+            axs[1].plot(
+                problem_range,
+                time_lower_std,
+                color=color,
+                linestyle="--",
+                linewidth=1,
+                alpha=0.8,
+            )
+            axs[1].plot(
+                problem_range,
+                time_upper_std,
+                color=color,
+                linestyle="--",
+                linewidth=1,
+                alpha=0.8,
+            )
+        axs[1].plot(
+            problem_range,
+            dataset["means_time"],
+            color=color,
+            marker="o",
+            linewidth=2,
+            label=dataset["label"],
+        )
+
     axs[0].set_title(f"Beta {'(exact)' if exact else ''}")
     axs[0].set(
         xlabel="Problem size N",
         ylabel="Beta",
-        xlim=[0, problem_range[-1] + 5],
-        ylim=[-0.3, 1.5],
+        xlim=[x_min, x_max],
+        ylim=[-0.3, beta_ylim_upper],
     )
+    axs[0].set_xticks(all_sizes)
     axs[0].axhline(y=0.2, color="r", linestyle="--")
 
-    # Time-plot
     axs[1].set_title("Elapsed time")
+    if log_time:
+        axs[1].set_yscale("log")
+        lower_time_ylim = max(1e-2, min_time_observed * 0.8)
+    else:
+        lower_time_ylim = 0
     axs[1].set(
         xlabel="Problem size N",
         ylabel="Time (in s)",
-        xlim=[0, problem_range[-1] + 5],
-        ylim=[0, min(90, max(maxes_time) * 1.2)],
+        xlim=[x_min, x_max],
+        ylim=[lower_time_ylim, max(time_ylim, 1)],
     )
-    axs[1].errorbar(
-        problem_range,
-        means_time,
-        [means_time - mins_time, maxes_time - means_time],
-        fmt=".k",
-        ecolor="blue",
-        lw=1,
-    )
-    axs[1].errorbar(problem_range, means_time, stds_time, fmt="ok", lw=2)
+    axs[1].set_xticks(all_sizes)
     axs[1].axhline(y=60, color="r", linestyle="--")
+
+    axs[0].legend(loc="lower right")
+    axs[1].legend(loc="upper left")
 
     plt.show()
 
 
 if __name__ == "__main__":
     args = parse_args()
-    file = f"data{os.sep}" + args.file
     exact = args.exact
     time_constraint = args.time_constraint
 
-    plot_graph(file, exact, time_constraint)
+    plot_graphs(
+        args.files,
+        exact,
+        time_constraint,
+        args.show_minmax,
+        args.minmax_lines,
+        args.show_stddev,
+        args.stddev_lines,
+        args.log_time,
+    )

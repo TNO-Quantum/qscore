@@ -48,7 +48,19 @@ Multiple Q-score instances for various sizes can be run as follows:
     NUM_READS = 1024
     PROVIDER = None
     BACKEND = None
+    _PARALLEL_WORKERS = 4
+    _MIN_TIMEOUT_SIZE = 12
     ```
+
+The `_PARALLEL_WORKERS` setting controls how many instances are executed concurrently
+when launching `calculate_qscore.py`. Increase it to shorten wall-clock time at the
+expense of higher CPU and memory usage; set it to `1` to run strictly sequentially.
+
+Use `_MIN_TIMEOUT_SIZE` (or the `--min_timeout_size` flag in `evaluate.py`) to delay
+process-based timeout enforcement until the problems reach a given size. Smaller
+instances run inline in the main process and only check the timeout after the run
+finishes, avoiding the ~3–4s overhead.
+
 2. Run the `calculate_qscore` script. A json file with results will be created inside the `data` folder.
     ```python
     python calculate_qscore.py
@@ -61,11 +73,34 @@ Multiple Q-score instances for various sizes can be run as follows:
     python plot_qscore.py -f "example.json" -e
     ```
 
+    Plot overlays can be customized via the following optional flags:
+
+    - `--show_minmax` fills the min/max envelope for beta and time.
+    - `--minmax_lines` draws dotted min/max borders (with or without the fill).
+    - `--show_stddev` shades the +/-1σ band around the mean curves.
+    - `--stddev_lines` adds dotted +/-1σ boundaries; useful when shading is disabled.
+    - `--log_time` switches the elapsed-time axis to a logarithmic scale.
+
+    Combine the toggles to keep multi-curve figures readable (for example,
+    `--minmax_lines --stddev_lines` to show only dotted bounds, or
+    `--show_minmax --show_stddev` for filled bands).
+
+### Timeout behavior
+
+The `-t/--timeout` flag in `evaluate.py` and `calculate_qscore.py` enforces a
+real execution timeout for the corresponding solvers by running each instance in its own
+process. When the deadline is hit the child process is terminated and the
+instance is counted as `beta = 0`. Spawning these short-lived worker processes
+introduces a constant overhead (around 3–4 seconds); take this into account when choosing tight timeout values or when running large batches.
+You can defer this process-based enforcement to larger problem sizes by setting
+`_MIN_TIMEOUT_SIZE` (batch runs) or `--min_timeout_size` (single runs); smaller problems
+will execute inline and only enforce the timeout after completion.
+
 ## Configuration
 
 To use this code we assume that the reader has installed the requirements and set up access to the required solvers. 
 
-Requirements can be installed using pip and have been tested for `python3.9` and `python3.10`:
+Requirements can be installed using pip and have been tested for `python3.9`, `python3.10` and `python3.13`:
 ```terminal
 python -m pip install -r requirements.txt
 ```
@@ -99,11 +134,12 @@ python evaluate.py -p "max-clique" -s 5 -t 60 -n 1024 -solver "QAOA" -provider "
 ### Set up IBM configuration
 
 To use IBM hardware backends, one need to create and IBM Quantum account, which can be done [here](https://quantum-computing.ibm.com/lab). 
-After creating your account you can install your API key using:
+After creating your account you can install your API key using the Qiskit Runtime service:
 
 ```python
-from qiskit import IBMQ		
-IBMQ.save_account('MY_API_TOKEN')
+from qiskit_ibm_runtime import QiskitRuntimeService
+
+QiskitRuntimeService.save_account('MY_API_TOKEN')
 ```
 
 Example usage for the IBM Lima device:
