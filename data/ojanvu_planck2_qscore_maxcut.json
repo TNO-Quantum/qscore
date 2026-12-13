@@ -1,0 +1,294 @@
+{
+  "timestamp": "2026-12-13T08:16:09.971389+00:00",
+  "organization": "Ojanvu Quantum Labs",
+  "device": "Ojanvu Planck 2",
+  "execution_mode": "Ojanvu Quantum Cloud (https://cloud.ojanvu.com)",
+  "problem": "max-cut",
+  "timeout_s": 60,
+  "threshold_beta": 0.2,
+  "verified_native_qscore": 512,
+  "summary": [
+    {
+      "size": 16,
+      "instances": 3,
+      "mean_cut": 42.33,
+      "mean_beta": 0.9071,
+      "mean_time_s": 2.31,
+      "passed_qscore_threshold": true,
+      "job_ids": [
+        "oj_job_8f82038aa8734388",
+        "oj_job_24faa9baa8d6408d",
+        "oj_job_044a416a041a40f3"
+      ]
+    },
+    {
+      "size": 32,
+      "instances": 3,
+      "mean_cut": 162.0,
+      "mean_beta": 1.0552,
+      "mean_time_s": 2.39,
+      "passed_qscore_threshold": true,
+      "job_ids": [
+        "oj_job_d4b5c560d6e342fc",
+        "oj_job_501f4ea9065441a5",
+        "oj_job_9a203852d8d74549"
+      ]
+    },
+    {
+      "size": 64,
+      "instances": 3,
+      "mean_cut": 602.67,
+      "mean_beta": 0.9949,
+      "mean_time_s": 2.588,
+      "passed_qscore_threshold": true,
+      "job_ids": [
+        "oj_job_0987cbd908df40d5",
+        "oj_job_be257be77cc64311",
+        "oj_job_dbe4393c0e97418d"
+      ]
+    },
+    {
+      "size": 128,
+      "instances": 3,
+      "mean_cut": 2314.67,
+      "mean_beta": 1.0345,
+      "mean_time_s": 2.997,
+      "passed_qscore_threshold": true,
+      "job_ids": [
+        "oj_job_5d9f0076489f4d49",
+        "oj_job_fa76f06cef0f4e3a",
+        "oj_job_8b8202ad46c345ea"
+      ]
+    },
+    {
+      "size": 256,
+      "instances": 3,
+      "mean_cut": 8979.33,
+      "mean_beta": 1.0799,
+      "mean_time_s": 3.95,
+      "passed_qscore_threshold": true,
+      "job_ids": [
+        "oj_job_bcae815744374b2c",
+        "oj_job_3829bacf854f4984",
+        "oj_job_49e35b8075764c25"
+      ]
+    },
+    {
+      "size": 336,
+      "instances": 3,
+      "mean_cut": 15285.33,
+      "mean_beta": 1.0703,
+      "mean_time_s": 5.008,
+      "passed_qscore_threshold": true,
+      "job_ids": [
+        "oj_job_53717a8998ce4f43",
+        "oj_job_32d52448abfd4dad",
+        "oj_job_f0766b955e02406b"
+      ]
+    },
+    {
+      "size": 512,
+      "instances": 3,
+      "mean_cut": 34921.33,
+      "mean_beta": 1.0442,
+      "mean_time_s": 7.703,
+      "passed_qscore_threshold": true,
+      "job_ids": [
+        "oj_job_4dd95911b90a4511",
+        "oj_job_ac10b1a0a8314af9",
+        "oj_job_320934584c474ff3"
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "size": 16,
+      "seed": 49430557,
+      "edges": 61,
+      "cut": 42.0,
+      "beta": 0.8778,
+      "wall_s": 2.372,
+      "job_id": "oj_job_8f82038aa8734388"
+    },
+    {
+      "size": 16,
+      "seed": 49430558,
+      "edges": 67,
+      "cut": 44.0,
+      "beta": 1.0534,
+      "wall_s": 2.358,
+      "job_id": "oj_job_24faa9baa8d6408d"
+    },
+    {
+      "size": 16,
+      "seed": 49430559,
+      "edges": 59,
+      "cut": 41.0,
+      "beta": 0.79,
+      "wall_s": 2.2,
+      "job_id": "oj_job_044a416a041a40f3"
+    },
+    {
+      "size": 32,
+      "seed": 49430557,
+      "edges": 261,
+      "cut": 168.0,
+      "beta": 1.2414,
+      "wall_s": 2.356,
+      "job_id": "oj_job_d4b5c560d6e342fc"
+    },
+    {
+      "size": 32,
+      "seed": 49430558,
+      "edges": 249,
+      "cut": 159.0,
+      "beta": 0.9621,
+      "wall_s": 2.452,
+      "job_id": "oj_job_501f4ea9065441a5"
+    },
+    {
+      "size": 32,
+      "seed": 49430559,
+      "edges": 244,
+      "cut": 159.0,
+      "beta": 0.9621,
+      "wall_s": 2.36,
+      "job_id": "oj_job_9a203852d8d74549"
+    },
+    {
+      "size": 64,
+      "seed": 49430557,
+      "edges": 1022,
+      "cut": 605.0,
+      "beta": 1.0205,
+      "wall_s": 2.678,
+      "job_id": "oj_job_0987cbd908df40d5"
+    },
+    {
+      "size": 64,
+      "seed": 49430558,
+      "edges": 1000,
+      "cut": 595.0,
+      "beta": 0.9107,
+      "wall_s": 2.558,
+      "job_id": "oj_job_be257be77cc64311"
+    },
+    {
+      "size": 64,
+      "seed": 49430559,
+      "edges": 1017,
+      "cut": 608.0,
+      "beta": 1.0534,
+      "wall_s": 2.527,
+      "job_id": "oj_job_dbe4393c0e97418d"
+    },
+    {
+      "size": 128,
+      "seed": 49430557,
+      "edges": 4079,
+      "cut": 2324.0,
+      "beta": 1.0707,
+      "wall_s": 2.934,
+      "job_id": "oj_job_5d9f0076489f4d49"
+    },
+    {
+      "size": 128,
+      "seed": 49430558,
+      "edges": 4008,
+      "cut": 2289.0,
+      "beta": 0.9349,
+      "wall_s": 3.018,
+      "job_id": "oj_job_fa76f06cef0f4e3a"
+    },
+    {
+      "size": 128,
+      "seed": 49430559,
+      "edges": 4106,
+      "cut": 2331.0,
+      "beta": 1.0979,
+      "wall_s": 3.039,
+      "job_id": "oj_job_8b8202ad46c345ea"
+    },
+    {
+      "size": 256,
+      "seed": 49430557,
+      "edges": 16438,
+      "cut": 9004.0,
+      "beta": 1.1137,
+      "wall_s": 3.927,
+      "job_id": "oj_job_bcae815744374b2c"
+    },
+    {
+      "size": 256,
+      "seed": 49430558,
+      "edges": 16283,
+      "cut": 8954.0,
+      "beta": 1.0451,
+      "wall_s": 3.982,
+      "job_id": "oj_job_3829bacf854f4984"
+    },
+    {
+      "size": 256,
+      "seed": 49430559,
+      "edges": 16362,
+      "cut": 8980.0,
+      "beta": 1.0808,
+      "wall_s": 3.941,
+      "job_id": "oj_job_49e35b8075764c25"
+    },
+    {
+      "size": 336,
+      "seed": 49430557,
+      "edges": 28174,
+      "cut": 15284.0,
+      "beta": 1.0691,
+      "wall_s": 4.962,
+      "job_id": "oj_job_53717a8998ce4f43"
+    },
+    {
+      "size": 336,
+      "seed": 49430558,
+      "edges": 28200,
+      "cut": 15318.0,
+      "beta": 1.1001,
+      "wall_s": 5.187,
+      "job_id": "oj_job_32d52448abfd4dad"
+    },
+    {
+      "size": 336,
+      "seed": 49430559,
+      "edges": 28156,
+      "cut": 15254.0,
+      "beta": 1.0417,
+      "wall_s": 4.874,
+      "job_id": "oj_job_f0766b955e02406b"
+    },
+    {
+      "size": 512,
+      "seed": 49430557,
+      "edges": 65560,
+      "cut": 34994.0,
+      "beta": 1.0794,
+      "wall_s": 7.854,
+      "job_id": "oj_job_4dd95911b90a4511"
+    },
+    {
+      "size": 512,
+      "seed": 49430558,
+      "edges": 65324,
+      "cut": 34909.0,
+      "beta": 1.0382,
+      "wall_s": 7.553,
+      "job_id": "oj_job_ac10b1a0a8314af9"
+    },
+    {
+      "size": 512,
+      "seed": 49430559,
+      "edges": 65308,
+      "cut": 34861.0,
+      "beta": 1.0149,
+      "wall_s": 7.701,
+      "job_id": "oj_job_320934584c474ff3"
+    }
+  ]
+}
