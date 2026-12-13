@@ -12,6 +12,7 @@ from qiskit_optimization.applications import Clique, Maxcut
 
 from run.run_dwave_qpu import run_dwave_qpu
 from run.run_hybrid import run_hybrid
+from run.run_ojanvu_planck2 import run_ojanvu_planck2
 from run.run_photonic_simulated import run_photonic_simulated
 from run.run_photonic_quandela import run_photonic_quandela
 from run.run_QAOA import run_QAOA
@@ -92,6 +93,7 @@ def parse_args() -> argparse.Namespace:
         help="String of the D-Wave solver.",
         choices=[
             "Advantage_system4.1",
+            "Ojanvu_Planck2",
             "hybrid",
             "tabu",
             "Simulated_Annealing",
@@ -192,6 +194,10 @@ def main(
         if solver == "Advantage_system4.1":
             start_time = time.time()
             objective_result = run_dwave_qpu(Q, size, solver, num_reads, timeout)
+            end_time = time.time()
+        elif solver == "Ojanvu_Planck2":
+            start_time = time.time()
+            objective_result = run_ojanvu_planck2(Q, size, num_reads, timeout)
             end_time = time.time()
         elif solver == "hybrid":
             start_time = time.time()
